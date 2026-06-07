@@ -189,6 +189,14 @@ def main():
     parser.add_argument("--end", default="20250606", help="结束日期")
     parser.add_argument("--short", type=int, default=5, help="短期均线 (默认: 5)")
     parser.add_argument("--long", type=int, default=20, help="长期均线 (默认: 20)")
+    parser.add_argument("--atr-period", type=int, default=14, help="ATR周期 (默认: 14)")
+    parser.add_argument("--atr-mult", type=float, default=2.0, help="ATR止损倍数 (默认: 2.0)")
+    parser.add_argument("--bb-period", type=int, default=20, help="布林带周期 (默认: 20)")
+    parser.add_argument("--bb-dev", type=float, default=2.0, help="布林带标准差 (默认: 2.0)")
+    parser.add_argument("--momentum-period", type=int, default=20, help="动量周期 (默认: 20)")
+    parser.add_argument("--score-thresh", type=float, default=0.6, help="动量评分阈值 (默认: 0.6)")
+    parser.add_argument("--entry-period", type=int, default=20, help="海龟入场周期 (默认: 20)")
+    parser.add_argument("--exit-period", type=int, default=10, help="海龟出场周期 (默认: 10)")
     parser.add_argument("--cash", type=float, default=100_000, help="初始资金")
     parser.add_argument("--commission", type=float, default=0.0003, help="手续费率")
     parser.add_argument("--no-plot", action="store_true", help="不画图")
@@ -204,7 +212,41 @@ def main():
         return
 
     symbols = [s.strip() for s in args.symbol.split(",")]
-    strategy_params = {"ma_short": args.short, "ma_long": args.long}
+
+    # 根据策略自动选择参数
+    strategy_cls = load_strategy(args.strategy)
+    valid_params = {p[0] for p in strategy_cls.params._getpairs()}
+    strategy_params = {}
+
+    # 均线策略参数
+    if "ma_short" in valid_params:
+        strategy_params["ma_short"] = args.short
+    if "ma_long" in valid_params:
+        strategy_params["ma_long"] = args.long
+
+    # ATR策略参数
+    if "atr_period" in valid_params:
+        strategy_params["atr_period"] = args.atr_period
+    if "atr_mult" in valid_params:
+        strategy_params["atr_mult"] = args.atr_mult
+
+    # 布林带策略参数
+    if "bb_period" in valid_params:
+        strategy_params["bb_period"] = args.bb_period
+    if "bb_dev" in valid_params:
+        strategy_params["bb_dev"] = args.bb_dev
+
+    # 动量策略参数
+    if "momentum_period" in valid_params:
+        strategy_params["momentum_period"] = args.momentum_period
+    if "score_thresh" in valid_params:
+        strategy_params["score_thresh"] = args.score_thresh
+
+    # 海龟策略参数
+    if "entry_period" in valid_params:
+        strategy_params["entry_period"] = args.entry_period
+    if "exit_period" in valid_params:
+        strategy_params["exit_period"] = args.exit_period
 
     print(f"{'=' * 55}")
     print(f"  回测引擎")

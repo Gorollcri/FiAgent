@@ -2,13 +2,14 @@
 
 ## 1. 概述
 
-fiAgent 是一个基于 agentDesign 设计理念，进阶完善的 Agent Runtime 框架。核心目标是实现一个高效、可扩展的 AI Agent 执行引擎，集成了**多层级记忆系统**、**MCP 工具集成**以及**灵活的运行时内核**。
+fiAgent 是一个金融分析 AI Agent 框架，集成了**多层级记忆系统**、**MCP 工具集成**、**回测引擎**以及**灵活的运行时内核**。
 
 ### 核心特性
-- **多层级记忆机制**（L0/L1/L2/L3）：快速访问、相关性检索、智能总结、深度归档
-- **MCP 集成**：通过 Model Context Protocol 接入外部工具和数据源
-- **模块化运行时**：可插拔的 LLM 客户端、工具执行引擎、事件系统
-- **完整的生命周期管理**：初始化、执行、状态管理、清理
+- **多层级记忆机制**：L1 近期对话 + L2 摘要 + 用户画像
+- **MCP 工具集成**：通过 Model Context Protocol 接入金融数据源（AkShare）
+- **回测系统 (Actions)**：解耦的策略回测引擎，支持 6 种交易策略
+- **多 MCP Server 架构**：支持 finance / backtest 等独立 MCP Server
+- **模块化运行时**：可插拔的 LLM 客户端、工具执行引擎
 
 ---
 
@@ -17,43 +18,42 @@ fiAgent 是一个基于 agentDesign 设计理念，进阶完善的 Agent Runtime
 ### 2.1 整体架构图
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    User Application                          │
-└───────────────────────┬─────────────────────────────────────┘
-                        │
-        ┌───────────────┴───────────────┐
-        │                               │
-┌───────▼────────┐          ┌──────────▼──────────┐
-│  Config/Setup  │          │   AgentRuntime      │
-│                │          │   (Main Engine)     │
-└────────────────┘          └──────────┬──────────┘
-                                   │   │   │
-                  ┌────────────────┼───┼───┼────────────────┐
-                  │                │   │   │                │
-        ┌─────────▼────────┐  │   │   │  ┌───────▼──────────┐
-        │ Memory System    │  │   │   │  │  Tool System     │
-        │ (L0/L1/L2/L3)    │  │   │   │  │  (MCP Executor)  │
-        └──────────────────┘  │   │   │  └──────────────────┘
-                              │   │   │
-                   ┌──────────┼───┼───┼─────────┐
-                   │          │   │   │         │
-              ┌────▼──┐  ┌────▼───┐ ▼─────┐  ┌─▼─────┐
-              │LLM    │  │Message │Event  │  │Logger │
-              │Client │  │Builder │System │  │       │
-              └───────┘  └────────┘───────┘  └───────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                      User Application                            │
+└────────────────────────┬────────────────────────────────────────┘
+                         │
+         ┌───────────────┴───────────────┐
+         │                               │
+┌────────▼─────────┐         ┌───────────▼──────────┐
+│  Config/Setup    │         │    AgentRuntime      │
+│                  │         │    (Main Engine)     │
+└──────────────────┘         └───────────┬──────────┘
+                                         │
+            ┌────────────────┬───────────┼───────────┬────────────────┐
+            │                │           │           │                │
+  ┌─────────▼────────┐  ┌────▼─────┐  ┌──▼──────┐  ┌─▼──────────────┐
+  │ Memory System    │  │ LLM      │  │ Tool    │  │ Actions        │
+  │ (L0/L1/L2/L3)    │  │ Client   │  │ System  │  │ (Backtest)     │
+  │                  │  │          │  │ (MCP)   │  │                │
+  │ ┌──────────────┐ │  │ ┌──────┐ │  │ ┌─────┐ │  │ ┌────────────┐ │
+  │ │ User Profile │ │  │ │OpenAI│ │  │ │Exec │ │  │ │ Strategies │ │
+  │ │ (L0 画像)    │ │  │ │Anthro│ │  │ │MCP  │ │  │ │ DataFetch  │ │
+  │ └──────────────┘ │  │ │Ollama│ │  │ │Svr  │ │  │ │ RunEngine  │ │
+  └──────────────────┘  │ └──────┘ │  │ └─────┘ │  │ └────────────┘ │
+                        └──────────┘  └─────────┘  └────────────────┘
 ```
 
 ### 2.2 模块组成
 
 | 模块 | 职责 | 关键类 |
 |------|------|--------|
-| **memory** | 多层级记忆管理 | `MemoryManager`, `WorkingMemory`, `SessionMemory`, `SummaryMemory`, `ArchiveMemory` |
-| **tools** | MCP 工具集成与执行 | `ToolRegistry`, `MCPClient`, `ToolExecutor` |
+| **memory** | 多层级记忆管理 | `MemoryManager`, `WorkingMemory`, `SessionMemory`, `SummaryMemory`, `ArchiveMemory`, `UserProfile` |
+| **tools** | MCP 工具集成与执行 | `ToolRegistry`, `MCPToolClient`, `ToolExecutor`, `MCPToolRegistrar` |
+| **actions** | 回测系统与策略管理 | `RunBacktest`, `MACrossStrategy`, `AtrTrendStrategy`, `BollingerBreakoutStrategy`, `TurtleStrategy` |
 | **runtime** | 主运行时引擎 | `AgentRuntime`, `ExecutionContext` |
 | **llm** | LLM 客户端 | `BaseLLMClient`, `OpenAIClient`, `AnthropicClient`, `LLMFactory` |
 | **config** | 配置管理 | `Settings`, `AgentConfig` |
-| **events** | 事件系统 | `EventBus`, `EventHandler` |
-| **storage** | 持久化存储 | `FileStorage`, `MemoryStore` |
+| **storage** | 持久化存储 | `FileStore`, `MemoryStore` |
 
 ---
 
@@ -133,90 +133,94 @@ class BaseMemory(ABC):
 #### MCP 集成架构
 
 ```
-┌──────────────────────────────────────────┐
-│      AgentRuntime                        │
-│  invoke(user_input) -> response          │
-└──────────────────┬───────────────────────┘
-                   │
-            ┌──────▼───────┐
-            │Tool Selector │ (决定用哪个工具)
-            └──────┬───────┘
-                   │
-        ┌──────────┴──────────┐
-        │                     │
-   ┌────▼────┐         ┌──────▼──────┐
-   │ LLM Call │         │MCPExecutor  │
-   │          │         │             │
-   └──────────┘         └──────┬──────┘
-                                │
-            ┌───────────────────┼───────────────┐
-            │                   │               │
-      ┌─────▼────┐        ┌─────▼────┐   ┌─────▼────┐
-      │ MCP Tool │        │ MCP Tool │   │ MCP Tool │
-      │ Server 1 │        │ Server 2 │   │ Server N │
-      └──────────┘        └──────────┘   └──────────┘
+┌──────────────────────────────────────────────────────────┐
+│                    AgentRuntime                           │
+│            invoke(user_input) -> response                 │
+└─────────────────────────┬────────────────────────────────┘
+                          │
+                   ┌──────▼───────┐
+                   │Tool Executor │ (统一工具执行)
+                   └──────┬───────┘
+                          │
+           ┌──────────────┴──────────────┐
+           │                             │
+    ┌──────▼──────┐              ┌───────▼───────┐
+    │ LLM Client  │              │ ToolRegistry  │
+    │             │              │ (统一注册表)   │
+    └─────────────┘              └───────┬───────┘
+                                         │
+                    ┌────────────────────┼────────────────────┐
+                    │                    │                    │
+            ┌───────▼──────┐    ┌────────▼────────┐   ┌──────▼──────┐
+            │ MCP Client   │    │ MCP Client      │   │ MCP Client  │
+            │ (finance)    │    │ (backtest)      │   │ (future)    │
+            └───────┬──────┘    └────────┬────────┘   └──────┬──────┘
+                    │                    │                    │
+            ┌───────▼──────┐    ┌────────▼────────┐   ┌──────▼──────┐
+            │ MCP Server   │    │ MCP Server      │   │ MCP Server  │
+            │ fiagent-     │    │ fiagent-        │   │ (future)    │
+            │ finance-tools│    │ backtest-tools  │   │             │
+            └──────────────┘    └─────────────────┘   └─────────────┘
 ```
 
 #### ToolRegistry 设计
 
 ```python
 class ToolRegistry:
-    """工具注册表"""
-    
-    def register(self, tool_config: ToolConfig) -> None:
-        """注册一个 MCP 工具"""
-        
-    def get_tools(self, category: str = None) -> list[ToolSchema]:
-        """获取可用工具列表"""
-        
-    def invoke_tool(self, tool_name: str, args: dict) -> Any:
-        """执行指定工具"""
-        
-    def get_tool_schema(self, tool_name: str) -> ToolSchema:
-        """获取工具的 JSON Schema"""
+    """工具注册表 - 统一管理所有工具"""
+
+    def register(self, tool: ToolSchema) -> None:
+        """注册一个工具"""
+
+    def get_tool(self, name: str) -> ToolSchema | None:
+        """按名称获取工具"""
+
+    def get_all_tools(self) -> list[ToolSchema]:
+        """获取所有已注册工具"""
 ```
 
-#### MCPClient 设计
+#### MCPToolClient 设计
 
 ```python
-class MCPClient:
-    """MCP 客户端 - 与 MCP 服务器通信"""
-    
-    def __init__(self, server_url: str, timeout: float = 30):
+class MCPToolClient:
+    """MCP 客户端 - 通过 stdio 与 MCP server 通信"""
+
+    def __init__(self, server_name: str, command: str, args: list[str]):
         pass
-        
-    def list_resources(self) -> list[Resource]:
-        """列出可用资源"""
-        
-    def list_tools(self) -> list[Tool]:
-        """列出可用工具"""
-        
-    def call_tool(self, tool_name: str, args: dict) -> str:
-        """调用工具"""
+
+    def list_tools(self, timeout_seconds: float = 90.0) -> list[Tool]:
+        """列出 server 暴露的工具"""
+
+    def call_tool(self, tool_name: str, arguments: dict, timeout_seconds: float = 90.0) -> ToolResult:
+        """调用工具（短连接模式）"""
+```
+
+#### MCPToolRegistrar 设计
+
+```python
+class MCPToolRegistrar:
+    """MCP 工具注册器 - 将 MCP 工具注册到本地 ToolRegistry"""
+
+    def __init__(self, registry: ToolRegistry):
+        pass
+
+    def register_tools(self, server_name: str, tools: list[Tool]) -> list[ToolSchema]:
+        """批量注册 MCP 工具"""
 ```
 
 #### ToolExecutor 设计
 
 ```python
 class ToolExecutor:
-    """工具执行器 - 管理工具的调用和结果"""
-    
-    def execute(
-        self,
-        tool_name: str,
-        args: dict,
-        timeout: float = 30,
-        retry_count: int = 3
-    ) -> ToolResult:
+    """工具执行器 - 分发工具调用到对应后端"""
+
+    def __init__(self, registry: ToolRegistry, mcp_clients: dict[str, MCPToolClient]):
+        pass
+
+    def execute(self, tool_name: str, args: dict, timeout: float = 30.0) -> ToolResult:
         """执行工具调用"""
-        
-    def execute_batch(
-        self,
-        tools: list[tuple[str, dict]]
-    ) -> list[ToolResult]:
-        """并行执行多个工具"""
-        
-    def validate_args(self, tool_name: str, args: dict) -> bool:
+
+    def validate_args(self, tool_name: str, args: dict) -> tuple[bool, str]:
         """验证工具参数"""
 ```
 
@@ -237,36 +241,38 @@ user_input
     ┌──────▼──────────┐
     │ 2. Retrieve     │
     │ Memory          │
-    │ - L0/L1/L2/L3   │
-    └──────┬──────────┘
-           │
-    ┌──────▼──────────┐
-    │ 3. Plan & Tool  │
-    │ Selection       │
-    │ - 决定是否用工具 │
+    │ - L1 Working    │
+    │ - L2 Summary    │
+    │ - User Profile  │ ← 用户画像（L0）
     └──────┬──────────┘
            │
     ┌──────▼──────────────┐
-    │ 4a. Execute Tool    │ (可选)
-    │     (if needed)     │
+    │ 3. Build Messages   │
+    │    - System Prompt  │
+    │    - Tool Catalog   │
+    │    - History        │
     └──────┬──────────────┘
            │
     ┌──────▼──────────────┐
-    │ 4b. Invoke LLM      │
-    │     - 构建消息      │
-    │     - 调用模型      │
+    │ 4. LLM + Tool Loop  │
+    │    ┌────────────┐   │
+    │    │ LLM Call   │   │
+    │    └─────┬──────┘   │
+    │          │          │
+    │    ┌─────▼──────┐   │
+    │    │ Tool Calls? │───│──→ 执行工具（MCP）
+    │    └─────┬──────┘   │       │
+    │          │          │       │  ┌─────────────────────┐
+    │          │          │       └──│ - finance (数据查询) │
+    │          ▼          │          │ - backtest (回测)   │
+    │    生成最终响应      │          └─────────────────────┘
     └──────┬──────────────┘
            │
     ┌──────▼──────────────┐
-    │ 5. Post-Process     │
-    │     - 提取 JSON     │
-    │     - 验证内容      │
-    └──────┬──────────────┘
-           │
-    ┌──────▼──────────────┐
-    │ 6. Store Memory     │
-    │     - 保存对话      │
-    │     - 更新摘要      │
+    │ 5. Store Memory     │
+    │    - 保存对话       │
+    │    - 更新摘要       │
+    │    - 更新画像?      │ ← 语义触发检测
     └──────┬──────────────┘
            │
            ▼
@@ -278,43 +284,57 @@ user_input
 ```python
 class AgentRuntime:
     """主运行时引擎"""
-    
-    def __init__(self, config: AgentConfig):
-        self.config = config
-        self.memory = MemoryManager(config)
-        self.llm = LLMFactory.create(config.llm_config)
-        self.tool_executor = ToolExecutor(config.tool_config)
-        self.event_bus = EventBus()
-        
-    def invoke(self, user_input: str, context: dict = None) -> str:
+
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self.agent_id = settings.agent_id
+        self.session_id = settings.session_id
+        self.system_prompt = settings.system_prompt
+
+        # 初始化 LLM
+        self.llm = LLMFactory.create(settings)
+
+        # 初始化 Memory
+        self.memory = MemoryManager(
+            agent_id=settings.agent_id,
+            session_id=settings.session_id,
+            working=WorkingMemory(max_turns=settings.working_memory_turns),
+            summary=SummaryMemory(agent_id=settings.agent_id, root=settings.memory_root),
+            summary_update_interval=settings.summary_update_interval,
+        )
+
+        # 初始化 Tools
+        self.tool_executor = self._build_tool_executor()
+
+    def invoke(self, user_input: str) -> str:
         """
-        主调用接口
-        
-        Args:
-            user_input: 用户输入
-            context: 额外上下文
-            
-        Returns:
-            Agent 响应
+        主调用接口 - 完整的 Agent 循环
+
+        流程：
+        1. Retrieve Memory (L1 + L2 + User Profile)
+        2. Build Messages + Tool Schemas
+        3. LLM + Tool Loop (最多 MAX_TOOL_ROUNDS 轮)
+        4. Store Memory
+        5. Return Response
         """
-        
-    def plan_and_execute(self, goal: str) -> ExecutionResult:
-        """
-        规划和执行（高级API）
-        
-        支持多步任务执行
-        """
-        
-    def run_agentic_loop(
-        self,
-        max_iterations: int = 10,
-        timeout: float = None
-    ) -> ExecutionResult:
-        """
-        运行完整的 Agent 循环
-        - 支持工具调用
-        - 支持反思和重试
-        """
+
+    def _build_tool_executor(self) -> ToolExecutor:
+        """构建工具执行器 - 注册 MCP tools"""
+
+    def _build_messages(self, user_input: str, memory_result: dict) -> list[dict]:
+        """构建 LLM 消息 - 注入 system prompt、用户画像、历史"""
+
+    def _build_llm_tools(self) -> list[dict]:
+        """构建 tool schemas - 供 LLM function calling"""
+
+    def execute_tool(self, tool_name: str, args: dict, timeout: float = None) -> ToolResult:
+        """执行工具调用"""
+
+    def list_tools(self) -> list[ToolSchema]:
+        """列出所有已注册工具"""
+
+    def clear_memory(self) -> None:
+        """清除当前 session 记忆"""
 ```
 
 ### 3.4 LLM 客户端系统
@@ -359,45 +379,44 @@ class LLMFactory:
 
 ```python
 @dataclass
-class MemoryConfig:
-    """记忆配置"""
-    working_memory_turns: int = 6
-    session_memory_path: str = "./memory_store"
-    summary_update_interval: int = 3
-    l1_max_chars_warn: int = 12000
-    l2_recall_limit: int = 10
-    l3_vector_model: str = "sentence-transformers/all-MiniLM-L6-v2"
-    enable_compression: bool = True
+class Settings:
+    """统一配置 - 从环境变量加载"""
 
-@dataclass
-class LLMConfig:
-    """LLM 配置"""
-    provider: str  # "openai", "anthropic", "ollama", etc.
-    model: str
+    # LLM 配置
+    provider: str = "openai"           # openai | anthropic | ollama
+    model: str = "gpt-4o"
     api_key: str = ""
-    base_url: str = None
+    base_url: str = ""
     timeout: float = 60.0
-    temperature: float = 0.7
-    max_tokens: int = 2000
 
-@dataclass
-class ToolConfig:
-    """工具配置"""
-    mcp_servers: list[dict]  # MCP 服务器列表
-    enable_tool_use: bool = True
-    max_tool_calls_per_turn: int = 5
-    tool_timeout: float = 30.0
+    # Agent 配置
+    agent_id: str = "default"
+    session_id: str = ""               # 自动生成
+    system_prompt: str = ""
 
-@dataclass
-class AgentConfig:
-    """Agent 总配置"""
-    agent_id: str
-    session_id: str = ""
-    system_prompt: str = "You are a helpful AI assistant."
-    memory_config: MemoryConfig
-    llm_config: LLMConfig
-    tool_config: ToolConfig
-    logging_config: LoggingConfig
+    # 记忆配置
+    memory_root: str = "memory_store"
+    working_memory_turns: int = 6
+    summary_update_interval: int = 3
+
+    # MCP 配置
+    mcp_enabled: bool = True
+    mcp_server_name: str = "fiagent-finance-tools"
+    mcp_server_command: str = "python"
+    mcp_server_args: list[str] = ["-m", "tools.mcp_server"]
+    tool_timeout_seconds: float = 90.0
+
+    # 日志配置
+    log_enabled: bool = True
+    log_level: str = "INFO"
+    log_file: str = "logs/fiagent.log"
+    log_to_console: bool = False
+    log_messages: bool = False
+    log_messages_file: str = "logs/messages.log"
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        """从 .env 文件和环境变量加载"""
 ```
 
 ### 4.2 事件系统
@@ -493,30 +512,51 @@ class VectorMemoryStore(MemoryStore):
 class ConversationTurn:
     """单轮对话"""
     turn_id: str
-    timestamp: datetime
+    timestamp: str           # ISO 格式
     user_input: str
-    user_metadata: dict = None
-    agent_response: str = None
-    tools_used: list[str] = None
-    memory_retrieved: dict = None
-    execution_time_ms: float = None
+    agent_response: str
 
 @dataclass
 class MemoryRetrievalResult:
     """记忆检索结果"""
-    summary: str
-    recent_turns: list[ConversationTurn]
-    relevant_history: list[ConversationTurn]
-    metadata: dict  # L1/L2/L3 触发信息、大小警告等
+    summary: str             # L2 摘要
+    recent_turns: list[ConversationTurn]  # L1 近期对话
+    metadata: dict           # L1 字符数、轮次数等
 
 @dataclass
 class ToolResult:
     """工具执行结果"""
     tool_name: str
     success: bool
-    result: Any
-    error: str = None
-    execution_time_ms: float = None
+    result: str | None       # JSON 字符串
+    error: str | None
+    execution_time_ms: float
+    source: str              # "mcp" | "local"
+    server_name: str | None  # MCP server 名称
+
+@dataclass
+class ToolSchema:
+    """工具 Schema"""
+    name: str
+    description: str
+    parameters: dict         # JSON Schema
+    required: list[str]
+    source: str              # "mcp" | "local"
+    server_name: str | None
+
+@dataclass
+class LLMResponse:
+    """LLM 响应"""
+    content: str             # 文本内容
+    tool_calls: list[LLMToolCall]  # 工具调用请求
+    assistant_message: dict | None  # 原始 assistant message
+
+@dataclass
+class LLMToolCall:
+    """LLM 工具调用"""
+    id: str
+    name: str
+    arguments: dict
 
 @dataclass
 class ExecutionContext:
@@ -541,108 +581,126 @@ fiAgent/
 ├── DESIGN.md                    # 本文档
 ├── requirements.txt             # 依赖列表
 ├── .env.example                 # 环境变量模板
+├── main.py                      # 主入口
+├── fi_logging.py                # 日志配置
 │
 ├── config/
 │   ├── __init__.py
-│   ├── settings.py             # Settings dataclass
-│   └── agent_config.py         # AgentConfig dataclass
+│   └── settings.py              # Settings dataclass
 │
 ├── memory/
 │   ├── __init__.py
-│   ├── base.py                 # BaseMemory 抽象类
-│   ├── working_memory.py       # L1 工作记忆
-│   ├── session_memory.py       # L2 会话记忆
-│   ├── summary_memory.py       # 摘要记忆
-│   ├── archive_memory.py       # L3 归档记忆（新增）
-│   ├── manager.py              # MemoryManager
-│   └── utils.py                # 记忆工具函数
+│   ├── base.py                  # 数据结构 (ConversationTurn, MemoryRetrievalResult)
+│   ├── working_memory.py        # L1 工作记忆
+│   ├── summary_memory.py        # L2 摘要记忆
+│   └── manager.py               # MemoryManager
 │
 ├── tools/
 │   ├── __init__.py
-│   ├── base.py                 # BaseTool 抽象类
-│   ├── registry.py             # ToolRegistry
-│   ├── mcp_client.py           # MCPClient
-│   ├── executor.py             # ToolExecutor
-│   └── schemas.py              # Tool 数据结构
+│   ├── registry.py              # ToolRegistry
+│   ├── mcp_client.py            # MCPToolClient (短连接 stdio)
+│   ├── mcp_registry.py          # MCPToolRegistrar
+│   ├── executor.py              # ToolExecutor
+│   ├── schemas.py               # ToolResult 数据结构
+│   └── finance/
+│       ├── __init__.py
+│       └── akshare_finance.py   # AkShare 财经数据工具
+│
+├── Actions/                     # 回测系统（解耦模块）
+│   ├── __init__.py
+│   ├── data/                    # 缓存的股票数据
+│   └── scripts/
+│       ├── run_backtest.py      # 回测运行器
+│       ├── data_fetcher.py      # 数据获取（AkShare）
+│       └── strategies/          # 策略库
+│           ├── __init__.py
+│           ├── ma_cross.py      # 双均线金叉死叉
+│           ├── ma_cross_adx.py  # 均线 + ADX 过滤
+│           ├── atr_trend.py     # ATR 趋势跟踪
+│           ├── bollinger_breakout.py  # 布林带突破
+│           ├── momentum_multi.py      # 多因子动量
+│           └── turtle.py        # 海龟交易法则
 │
 ├── runtime/
 │   ├── __init__.py
-│   ├── agent_runtime.py        # AgentRuntime
-│   ├── executor.py             # 任务执行器（新增）
-│   ├── context.py              # ExecutionContext
-│   └── lifecycle.py            # 生命周期管理
+│   ├── agent_runtime.py         # AgentRuntime
+│   └── context.py               # ExecutionContext
 │
 ├── llm/
 │   ├── __init__.py
-│   ├── client.py               # BaseLLMClient
-│   ├── openai_client.py        # OpenAI 实现
-│   ├── anthropic_client.py     # Anthropic 实现
-│   ├── factory.py              # LLMFactory
-│   └── response.py             # LLM 响应类
+│   ├── client.py                # BaseLLMClient
+│   ├── factory.py               # LLMFactory
+│   └── schemas.py               # LLMResponse, LLMToolCall
 │
 ├── storage/
-│   ├── __init__.py
-│   ├── base.py                 # BaseStore 抽象类
-│   ├── file_store.py           # 文件系统存储
-│   ├── vector_store.py         # 向量存储
-│   └── schema.py               # 存储数据结构
-│
-├── events/
-│   ├── __init__.py
-│   ├── event.py                # Event 基类
-│   ├── bus.py                  # EventBus
-│   └── handlers.py             # 事件处理器
-│
-├── logging/
-│   ├── __init__.py
-│   └── logger.py               # 日志配置（参考 agentDesign）
+│   └── __init__.py              # FileStore
 │
 ├── tests/
 │   ├── __init__.py
-│   ├── test_memory.py
-│   ├── test_tools.py
-│   ├── test_runtime.py
-│   └── conftest.py
+│   ├── test_akshare_finance.py
+│   └── test_akshare_api.py
 │
-└── examples/
-    ├── basic_usage.py          # 基础使用示例
-    ├── with_tools.py           # 使用工具示例
-    └── agentic_loop.py         # Agent 循环示例
+├── examples/
+│   ├── basic_usage.py
+│   ├── memory_persistence.py
+│   ├── tool_usage.py
+│   └── mcp_tool_usage.py
+│
+├── logs/                        # 日志目录
+│   ├── fiagent.log
+│   ├── mcp_server.log
+│   └── messages.log
+│
+└── memory_store/                # 记忆存储目录
+    └── {agent_id}/
+        └── {session_id}/
+            └── l2/
+                ├── history.json
+                └── summary.json
 ```
 
 ---
 
-## 7. 实现优先级
+## 7. 实现状态
 
-### Phase 1: 基础框架 (Week 1)
-- [ ] 配置系统
-- [ ] 基础记忆系统（L0/L1）
-- [ ] LLM 客户端基础实现
-- [ ] AgentRuntime 核心逻辑
+### Phase 1: 基础框架 ✅
+- [x] 配置系统 (Settings, .env)
+- [x] 基础记忆系统 (L1 Working + L2 Summary)
+- [x] LLM 客户端 (OpenAI, Anthropic)
+- [x] AgentRuntime 核心逻辑
 
-### Phase 2: 存储与高级记忆 (Week 2)
-- [ ] 文件存储实现
-- [ ] L2/L3 记忆实现
-- [ ] 摘要生成与更新
-- [ ] 向量搜索集成
+### Phase 2: MCP 工具系统 ✅
+- [x] ToolRegistry
+- [x] MCPToolClient (stdio 短连接)
+- [x] ToolExecutor
+- [x] MCP Server (fiagent-finance-tools)
+- [x] AkShare 财经数据工具
 
-### Phase 3: MCP 工具系统 (Week 2-3)
-- [ ] ToolRegistry 实现
-- [ ] MCPClient 实现
-- [ ] ToolExecutor 实现
-- [ ] MCP 服务器集成示例
+### Phase 3: 回测系统 (Actions) ✅
+- [x] 数据获取 (data_fetcher.py, AkShare)
+- [x] 回测引擎 (run_backtest.py, Backtrader)
+- [x] 策略库 (6 个策略)
+  - ma_cross: 双均线金叉死叉
+  - ma_cross_adx: 均线 + ADX 过滤
+  - atr_trend: ATR 趋势跟踪
+  - bollinger_breakout: 布林带突破
+  - momentum_multi: 多因子动量
+  - turtle: 海龟交易法则
 
-### Phase 4: 高级功能 (Week 3-4)
-- [ ] 事件系统
-- [ ] Agent 循环实现
-- [ ] 多步规划与执行
-- [ ] 错误处理和重试机制
+### Phase 4: 高级记忆功能 🔲
+- [ ] User Profile (用户画像, L0)
+- [ ] 语义触发更新机制
+- [ ] 实体提取器
 
-### Phase 5: 测试与文档 (Week 4)
+### Phase 5: Actions MCP Server 🔲
+- [ ] 将 Actions 注册为独立 MCP Server
+- [ ] list_strategies / run_backtest / create_strategy 工具
+- [ ] 多 MCP Server 协同
+
+### Phase 6: 测试与优化 🔲
 - [ ] 单元测试
 - [ ] 集成测试
-- [ ] API 文档
-- [ ] 使用示例
+- [ ] 性能优化
 
 ---
 
@@ -676,36 +734,25 @@ fiAgent/
 ```
 # LLM
 openai>=1.0.0
-anthropic>=0.12.0
-
-# 向量与搜索
-sentence-transformers>=2.2.0
-faiss-cpu>=1.7.0
-
-# 数据处理
-pydantic>=2.0.0
-msgspec>=0.18.0  # 高性能序列化
 
 # MCP
-mcp>=0.0.1  # 待定
+mcp>=1.0.0
 
-# 日志
-loguru>=0.7.0
+# 金融数据
+akshare>=1.10.0
 
-# 异步
-aiohttp>=3.8.0
-asyncio-contextmanager>=1.0.0
+# 回测框架
+backtrader>=1.9.78
+pandas>=2.0.0
 
-# 其他
+# 数据处理
 python-dotenv>=1.0.0
-pyyaml>=6.0
 ```
 
 ### 参考项目
-- **agentDesign**: 三层记忆、LLM 客户端管理、事件日志
-- **LangChain**: Agent 执行框架、工具集成
-- **Anthropic Claude**: 工具使用 API
-- **MCP Protocol**: 标准化工具接口
+- **MCP Protocol**: 标准化工具接口 (modelcontextprotocol.io)
+- **Backtrader**: Python 回测框架
+- **AkShare**: 开源金融数据接口
 
 ---
 

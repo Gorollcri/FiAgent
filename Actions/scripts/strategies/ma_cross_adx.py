@@ -28,7 +28,7 @@ class MACrossAdxStrategy(bt.Strategy):
         ("ma_short", 5),
         ("ma_long", 20),
         ("adx_period", 14),
-        ("adx_thresh", 12),
+        ("adx_thresh", 22),
         ("printlog", True),
     )
 

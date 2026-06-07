@@ -205,27 +205,27 @@
 
 ## v1.9 - 2026-06-06
 
-Type: minor version
+类型：小版本
 
-This change fixes the MCP/AkShare startup timeout bug. The root cause was an incorrect startup strategy: AkShare was cold-imported inside the per-call MCP tool path, so a fresh MCP server process could miss warm Python/OS cache state, spend most of the 30s timeout on cold startup, and then hit MCP stdio pipe teardown while returning the result.
+本次改动修复了 MCP/AkShare 启动超时的 bug。根本原因是启动策略不当：AkShare 在每次 MCP 工具调用路径中冷启动导入，导致新的 MCP server 进程无法利用 Python/OS 缓存，大部分 30 秒超时时间都花在冷启动上，然后在返回结果时触发 MCP stdio 管道断开。
 
-Main changes:
+主要改动：
 
-- Restored `tools/mcp_client.py` after an interrupted edit.
-- Kept the Windows-stable short-lived MCP stdio client, because the attempted background-thread persistent session hit `PermissionError: [WinError 5]` while creating Windows stdio subprocess pipes in this local environment.
-- Preserved MCP subprocess environment cleanup: proxy variables are removed before starting the server process, and `MCP_SERVER_LOG_FILE` is passed as an absolute path.
-- Added/kept full exception logging for `mcp.call_tool.error`.
-- Raised default `list_tools()` / `call_tool()` timeout to 90 seconds.
-- Moved AkShare warmup to MCP server startup via `preload_akshare()`, reducing the chance that a single tool call pays the full cold-start import cost.
+- 恢复了被中断编辑的 `tools/mcp_client.py`。
+- 保留了 Windows 稳定的短连接 MCP stdio client，因为尝试的后台线程持久会话在本地环境创建 Windows stdio 子进程管道时遇到 `PermissionError: [WinError 5]`。
+- 保留了 MCP 子进程环境清理：启动 server 进程前移除代理变量，并传入绝对路径的 `MCP_SERVER_LOG_FILE`。
+- 新增/保留了 `mcp.call_tool.error` 的完整异常日志。
+- 将 `list_tools()` / `call_tool()` 默认超时提升至 90 秒。
+- 将 AkShare 预热移至 MCP server 启动阶段（通过 `preload_akshare()`），减少单次工具调用承担完整冷启动导入成本的概率。
 
-Bug fixed:
+修复的 Bug：
 
-- Fixed a timeout/pipe-break pattern where cold-start cache misses made one MCP tool call run close to the timeout limit; the client cancelled the stdio session while the server was returning data, causing `BrokenResourceError` or timeout errors even though AkShare had already fetched the data.
+- 修复了超时/管道断开模式：冷启动缓存未命中导致单次 MCP 工具调用接近超时限制；客户端在 server 返回数据时取消了 stdio 会话，导致 `BrokenResourceError` 或超时错误，即使 AkShare 已经成功获取了数据。
 
-Current boundary:
+当前边界：
 
-- MCP is still short-lived: each operation can start an MCP server process.
-- The mitigation is cache-aware startup plus a wider timeout, not a true persistent MCP session.
+- MCP 仍然是短连接模式：每次操作都可能启动一个 MCP server 进程。
+- 缓解措施是缓存感知启动加更宽的超时，而非真正的持久 MCP 会话。
 
 ## v2.0 - 2026-06-06
 
