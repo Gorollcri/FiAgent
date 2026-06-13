@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from time import perf_counter, sleep
 from typing import Any, Callable
@@ -39,7 +40,14 @@ def print_status(status: str, detail: str = "", status_type: str = "info") -> No
 
 
 def get_finance_logger() -> logging.Logger:
-    """Get the MCP server finance logger without requiring app logging setup."""
+    """Get the MCP server finance logger without requiring app logging setup.
+
+    Uses RotatingFileHandler to prevent log files from growing unbounded.
+    Configuration:
+        - Max file size: 10MB (default)
+        - Backup count: 5 files
+        - Can be overridden via MCP_LOG_MAX_BYTES and MCP_LOG_BACKUP_COUNT env vars
+    """
     logger = logging.getLogger("fiagent.mcp_server")
     if logger.handlers:
         return logger
@@ -48,7 +56,16 @@ def get_finance_logger() -> logging.Logger:
     logger.propagate = False
     log_file = Path(os.getenv("MCP_SERVER_LOG_FILE", "logs/mcp_server.log"))
     log_file.parent.mkdir(parents=True, exist_ok=True)
-    handler = logging.FileHandler(log_file, encoding="utf-8")
+
+    # RotatingFileHandler prevents unbounded log growth
+    max_bytes = int(os.getenv("MCP_LOG_MAX_BYTES", 10 * 1024 * 1024))  # 10MB default
+    backup_count = int(os.getenv("MCP_LOG_BACKUP_COUNT", "5"))
+    handler = RotatingFileHandler(
+        log_file,
+        maxBytes=max_bytes,
+        backupCount=backup_count,
+        encoding="utf-8",
+    )
     handler.setLevel(logging.INFO)
     handler.setFormatter(
         logging.Formatter(
